@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kule Yığma</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#173a4e">
+<link rel="icon" href="icon-192.png">
+<meta name="claude:search" content="Kule Yığma, telefonda oynanan tek dokunuşluk blok dizme oyunu. Kayan bloğu dokunarak bırakır, en yüksek kuleyi kurmaya çalışırsın.">
+<style>
+:root{color-scheme:light;--sky:#cfe8f3;--ink:#173a4e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--sky:#112635;--ink:#e3f2fa}}
+:root[data-theme="dark"]{color-scheme:dark;--sky:#112635;--ink:#e3f2fa}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--sky);color:var(--ink);font-family:system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%;cursor:pointer}
+#hud{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px;text-align:center;pointer-events:none}
+#score{font-size:56px;font-weight:800}
+</style>
+</head>
+<body>
+<div id="hud"><div id="score">0</div><div id="msg">Bloğu bırakmak için dokun</div><button id="tb" style="pointer-events:auto;margin-top:8px;padding:8px 16px;border-radius:20px;border:2px solid currentColor;background:none;color:inherit;font:inherit"></button></div>
+<canvas id="c" aria-label="Oyun alanı"></canvas>
+<div id="start" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:rgba(10,20,35,.85);color:#fff;text-align:center"><h1 style="font-size:48px;margin:0">Kule Yığma</h1><div id="rec"></div><button id="play" style="padding:16px 56px;font:700 24px system-ui,sans-serif;border:0;border-radius:40px;background:#ffc93c;color:#2b1d00">Oyna</button></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),H=32;
+const sEl=document.getElementById('score'),mEl=document.getElementById('msg');
+let W,V,stack,cur,over,best=0,cam=0,last=0,endAt=0,score=0,combo=0;
+try{best=+localStorage.getItem('best')||0}catch(e){}
+let ac;
+function unlock(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}}
+['pointerup','touchend','keydown'].forEach(n=>addEventListener(n,unlock));
+function tone(f,len,type,delay,end){
+  if(!ac)return;
+  const t=ac.currentTime+(delay||0),o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.setValueAtTime(f,t);
+  if(end)o.frequency.exponentialRampToValueAtTime(end,t+len);
+  g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+len);
+  o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+len);
+}
+function size(){const d=devicePixelRatio||1;W=c.clientWidth;V=c.clientHeight;c.width=W*d;c.height=V*d;x.setTransform(d,0,0,d,0,0)}
+function reset(){const w=W*.55;stack=[{x:(W-w)/2,w}];over=false;cam=0;score=0;combo=0;sEl.textContent=0;mEl.textContent='Bloğu bırakmak için dokun';spawn()}
+function spawn(){cur={x:0,w:stack[stack.length-1].w,d:1}}
+function drop(){
+  unlock();
+  if(over){if(performance.now()-endAt>500)reset();return}
+  const t=stack[stack.length-1];
+  let l=Math.max(cur.x,t.x),r=Math.min(cur.x+cur.w,t.x+t.w);
+  const perfect=Math.abs(cur.x-t.x)<5;
+  if(perfect){const g=Math.min(8,W*.55-t.w);l=t.x-g/2;r=t.x+t.w+g/2}
+  if(r<=l){tone(300,.5,'sawtooth',0,60);over=true;endAt=performance.now();best=Math.max(best,score);
+    try{localStorage.setItem('best',best)}catch(e){}
+    mEl.textContent='Kule bitti. Rekor: '+best+'. Tekrar için dokun';return}
+  stack.push({x:l,w:r-l});combo=perfect?combo+1:0;
+  if(perfect){const f=520*Math.pow(2,Math.min(combo,12)/12);tone(f,.15,'sine');tone(f*1.5,.25,'sine',.08)}
+  else tone(180,.12,'triangle',0,90);
+  const gain=1+combo;score+=gain;sEl.textContent=score;
+  mEl.textContent=perfect?'Tam isabet! +'+gain:'';
+  if(perfect&&navigator.vibrate)navigator.vibrate(30);
+  spawn();
+}
+const THEMES=[
+  ['Gökyüzü','#cfe8f3','#173a4e',i=>`hsl(${(i*14+12)%360} 70% 58%)`],
+  ['Gece','#101229','#e8e9ff',i=>`hsl(${190+(i*11)%130} 90% 62%)`],
+  ['Şeker','#ffe3ef','#6b1f4a',i=>['#ff6fa5','#ffb23e','#4fcfc0','#a98bff'][i%4]],
+  ['Orman','#dcebd3','#1f3d24',i=>['#2f6b3a','#4f8f45','#86ad45','#8a5a36'][i%4]]
+];
+let th=0;
+try{th=(+localStorage.getItem('theme')||0)%THEMES.length}catch(e){}
+const tb=document.getElementById('tb');
+function theme(){const t=THEMES[th];document.body.style.background=t[1];document.body.style.color=t[2];tb.textContent='Tema: '+t[0]}
+tb.addEventListener('click',()=>{th=(th+1)%THEMES.length;try{localStorage.setItem('theme',th)}catch(e){}theme();tb.blur()});
+theme();
+function block(b,i){x.fillStyle=THEMES[th][3](i);x.fillRect(b.x,V-80-i*H+cam,b.w,H-2)}
+function loop(now){
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  if(!over){
+    cur.x+=cur.d*(170+stack.length*6)*dt;
+    if(cur.x+cur.w>W){cur.x=W-cur.w;cur.d=-1}
+    if(cur.x<0){cur.x=0;cur.d=1}
+  }
+  cam+=(Math.max(0,stack.length*H-V*.5)-cam)*Math.min(1,dt*8);
+  x.clearRect(0,0,W,V);stack.forEach(block);
+  if(!over)block(cur,stack.length);
+  requestAnimationFrame(loop);
+}
+c.addEventListener('pointerdown',drop);
+addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&e.target!==tb&&st.style.display==='none')drop()});
+addEventListener('resize',()=>{size();reset()});
+const st=document.getElementById('start');
+document.getElementById('rec').textContent='Rekor: '+best;
+document.getElementById('play').addEventListener('click',()=>{unlock();reset();st.style.display='none'});
+size();reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
